@@ -1,9 +1,15 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { DashboardSkeleton } from "@/components/shared/dashboard-skeleton";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
 import { LogoutButton } from "@/features/auth/components/logout-button";
-import { requireSession } from "@/lib/auth";
+import { Button } from "@/components/ui/button";
+import { getSession } from "@/lib/auth";
+
+// Dashboard routes are intentionally request-time/auth-gated. They cannot
+// provide an auth-aware instant shell, so opt out of instant validation.
+export const instant = false;
 
 export default function DashboardLayout({
   children,
@@ -18,7 +24,30 @@ export default function DashboardLayout({
 }
 
 async function DashboardShell({ children }: { children: React.ReactNode }) {
-  const session = await requireSession();
+  const session = await getSession();
+
+  // The proxy normally redirects signed-out requests. This fallback handles
+  // an expired cookie between the proxy check and the render without throwing
+  // NEXT_REDIRECT inside the Suspense boundary.
+  if (!session) {
+    return (
+      <div className="flex min-h-svh flex-1 items-center justify-center bg-muted/30 p-6">
+        <div className="w-full max-w-md rounded-xl border bg-background p-6 text-center shadow-sm">
+          <div className="mx-auto flex size-11 items-center justify-center rounded-full bg-muted">
+            <Logo compact />
+          </div>
+          <h1 className="mt-4 text-lg font-semibold">Session expired</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Your session is no longer valid. Sign in again to continue where
+            you left off.
+          </p>
+          <Button asChild className="mt-5">
+            <Link href="/login">Sign in</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-svh flex-1 bg-background">

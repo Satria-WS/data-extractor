@@ -1,24 +1,38 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSessionCookie } from "better-auth/cookies";
+import { auth } from "@/lib/auth";
 
 const protectedPrefixes = ["/workspace", "/history", "/schemas"];
 const authPaths = ["/login", "/register"];
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const hasSessionCookie = Boolean(getSessionCookie(request));
-
   const isProtected = protectedPrefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
+  const isAuthPath = authPaths.includes(pathname);
 
-  if (isProtected && !hasSessionCookie) {
+  if (!isProtected && !isAuthPath) {
+    return NextResponse.next();
+  }
+
+  let session = null;
+
+  try {
+    session = await auth.api.getSession({
+      headers: request.headers,
+    });
+  } catch {
+    // If the session store is unavailable, treat the request as signed out.
+    session = null;
+  }
+
+  if (isProtected && !session) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (authPaths.includes(pathname) && hasSessionCookie) {
+  if (isAuthPath && session) {
     return NextResponse.redirect(new URL("/workspace", request.url));
   }
 

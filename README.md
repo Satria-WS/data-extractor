@@ -165,7 +165,8 @@ Latency and token usage are recorded for both the primary and repair calls.
 ## Security notes
 
 - Every query/action verifies the better-auth session and scopes records by `userId`.
-- Proxy only performs an optimistic cookie check; real authorization happens again on the server.
+- The proxy validates the session for dashboard routes before rendering; queries and actions still revalidate and scope by `userId`.
+- Expired sessions render a safe fallback instead of throwing a redirect inside a Suspense boundary.
 - Custom templates are user-owned and cannot be system presets.
 - Deleting a template referenced by history is blocked by `onDelete: Restrict` and surfaced as a friendly error.
 - CSV exports escape quotes/newlines and prefix formula-like cells to reduce spreadsheet injection.
