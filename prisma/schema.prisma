@@ -1,0 +1,114 @@
+// Structura AI database schema.
+// Prisma 7: the datasource URL lives in prisma.config.ts, not in this file.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Better Auth models
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String             @id @default(cuid())
+  name          String
+  email         String             @unique
+  emailVerified Boolean            @default(false)
+  image         String?
+  role          String             @default("USER")
+  sessions      Session[]
+  accounts      Account[]
+  templates     ExtractionSchema[]
+  records       ExtractionRecord[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Structura AI domain models
+// ---------------------------------------------------------------------------
+
+model ExtractionSchema {
+  id          String             @id @default(cuid())
+  userId      String? // Null indicates a built-in system preset
+  user        User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String // e.g., "Invoice Parser", "Meeting Action Tracker", "Tech Spec Analyzer"
+  slug        String             @unique
+  category    String // "INVOICE" | "MEETING_NOTES" | "TECH_SPEC" | "CUSTOM"
+  description String
+  jsonSchema  Json // JSON Schema definition used for Gemini responseJsonSchema & validation
+  isSystem    Boolean            @default(false)
+  records     ExtractionRecord[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([userId])
+}
+
+model ExtractionRecord {
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schemaId        String
+  schema          ExtractionSchema @relation(fields: [schemaId], references: [id], onDelete: Restrict)
+  title           String
+  rawInput        String           @db.Text
+  structuredData  Json // Validated extracted entities (line items, decisions, specs)
+  recommendations Json // AI-generated action items [{ priority, action, rationale, suggestedOwner }]
+  confidenceScore Float? // Model self-reported completeness/confidence (0.0 - 1.0)
+  latencyMs       Int // Execution duration in milliseconds for observability
+  tokenUsage      Json? // { promptTokens, candidatesTokens, totalTokens }
+  status          String           @default("SUCCESS") // "SUCCESS" | "FAILED"
+  createdAt       DateTime         @default(now())
+
+  @@index([userId])
+  @@index([schemaId])
+  @@index([userId, createdAt])
+}
